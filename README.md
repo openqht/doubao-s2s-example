@@ -54,10 +54,10 @@ cp .env.example .env
 ### 3. 启动服务
 
 ```bash
-uvicorn server:app --host 0.0.0.0 --port 8000
+uvicorn server:app --host 0.0.0.0 --port 30013
 ```
 
-打开 `http://localhost:8000`，顶部切换「实时对话 / 同声传译 / 声音复刻」。
+打开 `http://localhost:30013`，顶部切换「实时对话 / 同声传译 / 声音复刻」。
 
 > 远程访问需 HTTPS（浏览器才允许用麦克风），建议 Nginx + Let's Encrypt（见文末）。
 
@@ -140,13 +140,85 @@ find ast_pb2 -type d -exec touch {}/__init__.py \;
 | `python test_translate.py` | 直连 AST v2，发送一段合成 PCM 跑 s2s zh→en |
 | `python test_clone.py` | FastAPI TestClient 拉通 list / upload / refresh / delete 全链路 |
 
-## HTTPS 部署（摘要）
+## HTTPS 部署
+
+浏览器只在 **安全上下文（HTTPS 或 `localhost`）** 下才会暴露 `AudioWorklet` / `navigator.mediaDevices`。
+远程 IP + 明文 HTTP 访问时会报：
+
+```
+Cannot read properties of undefined (reading 'addModule')
+```
+
+在浏览器 Console 敲 `window.isSecureContext`，若为 `false` 就是这个原因。三种解决方案：
+
+### 方案 A：SSH 端口转发（开发调试最快）
+
+在本地机器上：
+
+```bash
+ssh -L 30013:127.0.0.1:30013 user@<服务器IP>
+```
+
+然后本机 Chrome 打开 `http://localhost:30013`。`localhost` 被浏览器视为 secure context，麦克风立刻可用，**无需动服务端**。
+
+### 方案 B：自签证书直接给 uvicorn（无域名推荐）
+
+1. 生成带 SAN 的自签证书（SAN 很重要，IE/现代 Chrome 必须）：
+
+```bash
+IP=$(hostname -I | awk '{print $1}')
+mkdir -p certs
+openssl req -x509 -newkey rsa:2048 -nodes \
+  -keyout certs/key.pem -out certs/cert.pem -days 365 \
+  -subj "/CN=$IP" \
+  -addext "subjectAltName=IP:$IP,IP:127.0.0.1,DNS:localhost"
+```
+
+2. 带 SSL 启动 uvicorn（前台，Ctrl+C 退出）：
+
+```bash
+uvicorn server:app --host 0.0.0.0 --port 30013 \
+  --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem
+```
+
+启动日志应显示 `Uvicorn running on https://0.0.0.0:30013`。
+
+或后台常驻运行（日志写入 `api.log`）：
+
+```bash
+nohup uvicorn server:app --host 0.0.0.0 --port 30013 \
+  --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem \
+  > api.log 2>&1 &
+
+echo $! > api.pid          # 记录 PID 方便后续 kill
+tail -f api.log            # 查看启动日志，Ctrl+C 只退出 tail，不影响服务
+```
+
+停止后台服务：
+
+```bash
+# 方式一：按保存的 PID 关闭
+kill "$(cat api.pid)" && rm -f api.pid
+
+# 方式二：按监听端口查找并关闭
+kill "$(ss -lntp 'sport = :30013' | awk -F'pid=' 'NR>1{split($2,a,","); print a[1]}')"
+
+# 方式三：按命令名兜底（强制）
+pkill -f "uvicorn server:app.*--port 30013" || true
+```
+
+3. 远程 Chrome 打开 `https://<服务器IP>:30013`，首次提示"您的连接不是专用连接" → 点"高级" → "继续前往"。之后麦克风与 WSS 即可正常工作。
+
+> 前端 `app.js` 已按 `location.protocol` 自动切换 `ws://` ↔ `wss://`，切到 HTTPS 后无需改代码。
+> `certs/` 已加入 `.gitignore`。
+
+### 方案 C：Nginx + Let's Encrypt（有域名，生产推荐）
 
 ```nginx
 server {
     server_name your-domain.com;
     location / {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:30013;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

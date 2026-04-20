@@ -7,3 +7,7 @@ dist/
 build/
 .venv/
 venv/
+certs/
+*.pem
+api.log
+api.pid

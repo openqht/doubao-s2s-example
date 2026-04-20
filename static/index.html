@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>豆包实时语音对话</title>
+  <link rel="stylesheet" href="/static/style.css?v=__ASSET_VERSION__">
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1>豆包实时语音对话</h1>
+      <div class="status-bar">
+        <span id="status-dot" class="status-dot offline"></span>
+        <span id="status">未连接</span>
+      </div>
+    </header>
+
+    <div class="main-layout">
+      <aside class="settings-panel">
+        <h2>设置</h2>
+
+        <div class="form-group">
+          <label for="model-select">模型版本</label>
+          <select id="model-select">
+            <option value="2.2.0.0" selected>SC 2.0（角色演绎+克隆音色）</option>
+            <option value="SC">SC（声音复刻）</option>
+            <option value="1.2.1.1">O 2.0（能力升级+唱歌）</option>
+            <option value="O">O（精品音色）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="voice-select">音色</label>
+          <select id="voice-select"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="mode-select">交互模式</label>
+          <select id="mode-select">
+            <option value="full_duplex">全双工（自由对话）</option>
+            <option value="half_duplex">半双工（按住说话）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="system-prompt">
+            <span id="system-prompt-label">角色描述 (character_manifest)</span>
+          </label>
+          <textarea id="system-prompt" rows="4"
+            placeholder="描述 AI 的人设、背景、说话风格..."></textarea>
+          <p id="system-prompt-hint" class="hint"></p>
+        </div>
+
+        <div class="form-group o-series-only hidden" id="group-bot-name">
+          <label for="bot-name">AI 名称 (bot_name)</label>
+          <input type="text" id="bot-name" maxlength="20" placeholder="豆包（O 系列专属，≤20 字）" />
+        </div>
+
+        <div class="form-group o-series-only hidden" id="group-speaking-style">
+          <label for="speaking-style">说话风格 (speaking_style)</label>
+          <input type="text" id="speaking-style" placeholder="例：你口吻拽拽的（O 系列专属）" />
+        </div>
+
+        <div class="form-group o2-only hidden" id="group-enable-music">
+          <label>
+            <input type="checkbox" id="enable-music" />
+            启用唱歌能力（enable_music，仅 O 2.0）
+          </label>
+        </div>
+
+        <div class="form-group two-oh-only" id="group-speech-rate">
+          <label for="speech-rate">
+            语速 speech_rate <span id="speech-rate-val">0</span>
+          </label>
+          <input type="range" id="speech-rate" min="-50" max="100" value="0" step="1" />
+        </div>
+
+        <div class="form-group two-oh-only" id="group-loudness-rate">
+          <label for="loudness-rate">
+            音量 loudness_rate <span id="loudness-rate-val">0</span>
+          </label>
+          <input type="range" id="loudness-rate" min="-50" max="100" value="0" step="1" />
+        </div>
+
+        <button id="btn-connect" class="btn btn-primary btn-block">连接</button>
+      </aside>
+
+      <main class="chat-panel">
+        <div id="chat-area" class="chat-area">
+          <div class="message system">
+            <span class="msg-text">点击左侧「连接」按钮开始对话</span>
+          </div>
+        </div>
+
+        <div class="control-bar">
+          <div class="volume-indicator">
+            <div id="volume-bar" class="volume-fill"></div>
+          </div>
+
+          <div class="controls">
+            <button id="btn-mic" class="btn mic-btn" disabled>🎤 开始录音</button>
+            <button id="btn-ptt" class="btn ptt-btn" style="display:none" disabled>🎤 按住说话</button>
+          </div>
+
+          <div class="text-input-row">
+            <input type="text" id="text-input" placeholder="输入文字消息..." disabled />
+            <button id="btn-send" class="btn btn-primary btn-sm" disabled>发送</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="/static/app.js?v=__ASSET_VERSION__"></script>
+</body>
+</html>

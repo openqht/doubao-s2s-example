@@ -3,13 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>豆包实时语音对话</title>
+  <title>豆包实时语音 · 对话 / 同传 / 声音复刻</title>
   <link rel="stylesheet" href="/static/style.css?v=__ASSET_VERSION__">
 </head>
 <body>
   <div class="app">
     <header class="app-header">
-      <h1>豆包实时语音对话</h1>
+      <h1>豆包实时语音</h1>
+      <nav class="scene-tabs">
+        <button class="scene-tab active" data-scene="realtime">实时对话</button>
+        <button class="scene-tab" data-scene="translate">同声传译</button>
+        <button class="scene-tab" data-scene="voices">声音复刻</button>
+      </nav>
       <div class="status-bar">
         <span id="status-dot" class="status-dot offline"></span>
         <span id="status">未连接</span>
@@ -18,82 +23,213 @@
 
     <div class="main-layout">
       <aside class="settings-panel">
-        <h2>设置</h2>
+        <!-- ============================ 实时对话 ============================ -->
+        <section id="panel-realtime" class="scene-panel">
+          <h2>实时对话</h2>
 
-        <div class="form-group">
-          <label for="model-select">模型版本</label>
-          <select id="model-select">
-            <option value="2.2.0.0" selected>SC 2.0（角色演绎+克隆音色）</option>
-            <option value="SC">SC（声音复刻）</option>
-            <option value="1.2.1.1">O 2.0（能力升级+唱歌）</option>
-            <option value="O">O（精品音色）</option>
-          </select>
-        </div>
+          <div class="form-group">
+            <label for="model-select">模型版本</label>
+            <select id="model-select">
+              <option value="2.2.0.0" selected>SC 2.0（角色演绎+克隆音色）</option>
+              <option value="SC">SC（声音复刻）</option>
+              <option value="1.2.1.1">O 2.0（能力升级+唱歌）</option>
+              <option value="O">O（精品音色）</option>
+            </select>
+          </div>
 
-        <div class="form-group">
-          <label for="voice-select">音色</label>
-          <select id="voice-select"></select>
-        </div>
+          <div class="form-group">
+            <label for="voice-select">音色</label>
+            <select id="voice-select"></select>
+          </div>
 
-        <div class="form-group">
-          <label for="mode-select">交互模式</label>
-          <select id="mode-select">
-            <option value="full_duplex">全双工（自由对话）</option>
-            <option value="half_duplex">半双工（按住说话）</option>
-          </select>
-        </div>
+          <div class="form-group">
+            <label for="mode-select">交互模式</label>
+            <select id="mode-select">
+              <option value="full_duplex">全双工（自由对话）</option>
+              <option value="half_duplex">半双工（按住说话）</option>
+            </select>
+          </div>
 
-        <div class="form-group">
-          <label for="system-prompt">
-            <span id="system-prompt-label">角色描述 (character_manifest)</span>
-          </label>
-          <textarea id="system-prompt" rows="4"
-            placeholder="描述 AI 的人设、背景、说话风格..."></textarea>
-          <p id="system-prompt-hint" class="hint"></p>
-        </div>
+          <div class="form-group">
+            <label for="system-prompt">
+              <span id="system-prompt-label">角色描述 (character_manifest)</span>
+            </label>
+            <textarea id="system-prompt" rows="4"
+              placeholder="描述 AI 的人设、背景、说话风格..."></textarea>
+            <p id="system-prompt-hint" class="hint"></p>
+          </div>
 
-        <div class="form-group o-series-only hidden" id="group-bot-name">
-          <label for="bot-name">AI 名称 (bot_name)</label>
-          <input type="text" id="bot-name" maxlength="20" placeholder="豆包（O 系列专属，≤20 字）" />
-        </div>
+          <div class="form-group o-series-only hidden" id="group-bot-name">
+            <label for="bot-name">AI 名称 (bot_name)</label>
+            <input type="text" id="bot-name" maxlength="20" placeholder="豆包（O 系列专属，≤20 字）" />
+          </div>
 
-        <div class="form-group o-series-only hidden" id="group-speaking-style">
-          <label for="speaking-style">说话风格 (speaking_style)</label>
-          <input type="text" id="speaking-style" placeholder="例：你口吻拽拽的（O 系列专属）" />
-        </div>
+          <div class="form-group o-series-only hidden" id="group-speaking-style">
+            <label for="speaking-style">说话风格 (speaking_style)</label>
+            <input type="text" id="speaking-style" placeholder="例：你口吻拽拽的（O 系列专属）" />
+          </div>
 
-        <div class="form-group o2-only hidden" id="group-enable-music">
-          <label>
-            <input type="checkbox" id="enable-music" />
-            启用唱歌能力（enable_music，仅 O 2.0）
-          </label>
-        </div>
+          <div class="form-group o2-only hidden" id="group-enable-music">
+            <label>
+              <input type="checkbox" id="enable-music" />
+              启用唱歌能力（enable_music，仅 O 2.0）
+            </label>
+          </div>
 
-        <div class="form-group two-oh-only" id="group-speech-rate">
-          <label for="speech-rate">
-            语速 speech_rate <span id="speech-rate-val">0</span>
-          </label>
-          <input type="range" id="speech-rate" min="-50" max="100" value="0" step="1" />
-        </div>
+          <div class="form-group two-oh-only" id="group-speech-rate">
+            <label for="speech-rate">
+              语速 speech_rate <span id="speech-rate-val">0</span>
+            </label>
+            <input type="range" id="speech-rate" min="-50" max="100" value="0" step="1" />
+          </div>
 
-        <div class="form-group two-oh-only" id="group-loudness-rate">
-          <label for="loudness-rate">
-            音量 loudness_rate <span id="loudness-rate-val">0</span>
-          </label>
-          <input type="range" id="loudness-rate" min="-50" max="100" value="0" step="1" />
-        </div>
+          <div class="form-group two-oh-only" id="group-loudness-rate">
+            <label for="loudness-rate">
+              音量 loudness_rate <span id="loudness-rate-val">0</span>
+            </label>
+            <input type="range" id="loudness-rate" min="-50" max="100" value="0" step="1" />
+          </div>
 
-        <button id="btn-connect" class="btn btn-primary btn-block">连接</button>
+          <button id="btn-connect" class="btn btn-primary btn-block">连接</button>
+        </section>
+
+        <!-- ============================ 同声传译 ============================ -->
+        <section id="panel-translate" class="scene-panel hidden">
+          <h2>同声传译</h2>
+
+          <div class="form-group">
+            <label for="ast-mode">翻译模式</label>
+            <select id="ast-mode">
+              <option value="s2s" selected>语音到语音 (s2s)</option>
+              <option value="s2t">仅字幕 (s2t)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="source-lang">源语言</label>
+            <select id="source-lang">
+              <option value="zh" selected>中文 zh</option>
+              <option value="en">英语 en</option>
+              <option value="ja">日语 ja</option>
+              <option value="id">印尼语 id</option>
+              <option value="es">西班牙语 es</option>
+              <option value="pt">葡萄牙语 pt</option>
+              <option value="de">德语 de</option>
+              <option value="fr">法语 fr</option>
+              <option value="zhen">中英互译 zhen</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="target-lang">目标语言</label>
+            <select id="target-lang">
+              <option value="en" selected>英语 en</option>
+              <option value="zh">中文 zh</option>
+              <option value="ja">日语 ja</option>
+              <option value="id">印尼语 id</option>
+              <option value="es">西班牙语 es</option>
+              <option value="pt">葡萄牙语 pt</option>
+              <option value="de">德语 de</option>
+              <option value="fr">法语 fr</option>
+              <option value="zhen">中英互译 zhen</option>
+            </select>
+            <p class="hint">源/目标其一必须是中文或英文；选择「中英互译」两边须都是 zhen。</p>
+          </div>
+
+          <div class="form-group">
+            <label for="ast-speaker">说话人音色（可选）</label>
+            <select id="ast-speaker">
+              <option value="">默认：复刻输入说话人音色</option>
+              <option value="zh_female_vv_uranus_bigtts">vv 女声</option>
+              <option value="zh_male_jingqiangkanye_emo_mars_bigtts">京腔侃爷（情感）</option>
+              <option value="zh_female_xiaoai_uranus_bigtts">小爱 女声</option>
+            </select>
+            <p class="hint">仅 s2s 有效；留空默认复刻输入说话人的声音。</p>
+          </div>
+
+          <button id="btn-connect-translate" class="btn btn-primary btn-block">连接并开始同传</button>
+        </section>
+
+        <!-- ============================ 声音复刻 ============================ -->
+        <section id="panel-voices" class="scene-panel hidden">
+          <h2>声音复刻</h2>
+
+          <div class="form-group">
+            <label for="clone-file">参考音频</label>
+            <input type="file" id="clone-file" accept="audio/wav,audio/mpeg,audio/mp3,audio/ogg,audio/mp4,audio/x-m4a,audio/aac,audio/pcm" />
+            <p class="hint">支持 wav/mp3/ogg/m4a/aac/pcm，单文件 ≤10 MB。</p>
+          </div>
+
+          <div class="form-group">
+            <label for="clone-speaker-id">speaker_id（以 S_ 开头）</label>
+            <input type="text" id="clone-speaker-id" placeholder="自动生成 S_yyyymmdd_xxx" />
+          </div>
+
+          <div class="form-group">
+            <label for="clone-label">显示名称（可选）</label>
+            <input type="text" id="clone-label" placeholder="例：我的配音" />
+          </div>
+
+          <div class="form-group">
+            <label for="clone-text">参考文本（可选）</label>
+            <textarea id="clone-text" rows="3" placeholder="用户按此文本念诵，服务会比对音频与文本差异"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="clone-icl-version">ICL 版本</label>
+            <select id="clone-icl-version">
+              <option value="2.0" selected>声音复刻 2.0（seed-icl-2.0）</option>
+              <option value="1.0">声音复刻 1.0（seed-icl-1.0）</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="clone-model-type">模型类型 model_type</label>
+            <select id="clone-model-type">
+              <option value="5" selected>2.0 · ICL V3（5，中/英）</option>
+              <option value="4">2.0 · ICL V2（4，中/英）</option>
+              <option value="1">1.0 · ICL（1）</option>
+              <option value="2">1.0 · DiT 标准版（2）</option>
+              <option value="3">1.0 · DiT 还原版（3，中/英）</option>
+              <option value="0">1.0 · MEGA 不推荐（0）</option>
+            </select>
+          </div>
+
+          <button id="btn-clone-upload" class="btn btn-primary btn-block">上传并注册</button>
+          <button id="btn-clone-refresh" class="btn btn-block" style="margin-top:8px;background:var(--surface2)">刷新状态</button>
+        </section>
       </aside>
 
       <main class="chat-panel">
+        <!-- 实时对话 / 同声传译 共用消息流 -->
         <div id="chat-area" class="chat-area">
           <div class="message system">
-            <span class="msg-text">点击左侧「连接」按钮开始对话</span>
+            <span class="msg-text">选择场景、配置参数并点击连接</span>
           </div>
         </div>
 
-        <div class="control-bar">
+        <!-- 同声传译字幕 -->
+        <div id="subtitles-area" class="subtitles-area hidden">
+          <div class="subtitle-box">
+            <div class="subtitle-label">原文</div>
+            <div id="subtitle-source" class="subtitle-text"></div>
+          </div>
+          <div class="subtitle-box">
+            <div class="subtitle-label">译文</div>
+            <div id="subtitle-target" class="subtitle-text"></div>
+          </div>
+        </div>
+
+        <!-- 声音复刻列表 -->
+        <div id="voices-area" class="voices-area hidden">
+          <div class="voices-header">
+            <h3>已注册声纹</h3>
+            <span id="voices-count" class="hint">0</span>
+          </div>
+          <div id="voices-list" class="voices-list"></div>
+        </div>
+
+        <div class="control-bar" id="control-bar">
           <div class="volume-indicator">
             <div id="volume-bar" class="volume-fill"></div>
           </div>

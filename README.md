@@ -1,31 +1,27 @@
-# 豆包实时语音对话 — 端到端实时语音大模型 Web Demo
+# 豆包实时语音 · 对话 / 同传 / 声音复刻
 
-基于火山引擎**豆包端到端实时语音大模型 (RealtimeAPI)** 构建的 Web 语音交互 Demo。
+基于火山引擎豆包语音能力的 Web Demo，在同一个页面内集成三个场景：
 
-支持 **全双工**（自由对话、服务端 VAD）和 **半双工**（按住说话 Push-to-Talk）两种交互模式，可部署到云服务器通过浏览器远程访问。
-
-## 功能特性
-
-- 实时语音对话 — 与豆包 AI 进行低延迟的端到端语音交互
-- 全双工模式 — 麦克风持续开启，服务端自动检测说话起止，支持打断
-- 半双工模式 — 按住按钮录音，松开后等待回复
-- 文字输入 — 通过 ChatTextQuery 发送文字消息
-- 多模型版本 — 支持 O / O2.0 / SC / SC2.0 四个版本在线切换
-- 多音色 — SC2.0 共 21 个克隆音色，O/O2.0 提供 4 个精品音色
-- 角色描述 — 自定义 AI 人设（character_manifest / system_role）
+| 场景 | 说明 | 底层 API |
+| --- | --- | --- |
+| 实时对话 | 全双工 / 半双工语音对话，支持 O / O2.0 / SC / SC2.0 四个版本 | `wss://openspeech.bytedance.com/api/v3/realtime/dialogue` |
+| 同声传译 | 中/英/日/印尼/西/葡/德/法 + 中英互译，支持 s2s 译文语音 / s2t 仅字幕 | `wss://openspeech.bytedance.com/api/v4/ast/v2/translate` (Protobuf) |
+| 声音复刻 | 上传参考音频注册自定义音色 `S_xxx`，自动合并到实时对话的音色下拉 | `/api/v1/mega_tts/audio/upload` + `/api/v1/mega_tts/status` |
 
 ## 架构
 
 ```
-浏览器                    FastAPI 后端                  火山引擎
-(Web Audio + JS)  ←WS→  (Python 代理)  ←WS 二进制协议→  RealtimeAPI
-   JSON + PCM              编解码转发              wss://openspeech...
+浏览器                       FastAPI 后端                      火山引擎
+ ├─ /ws         ──────────►  /realtime 代理  ─── WS 二进制 ──►  RealtimeAPI
+ ├─ /translate  ──────────►  /translate 代理 ─── Protobuf ───►  AST v2
+ └─ /api/voice  ──────────►  /api/voice REST ─── HTTPS ──────►  MegaTTS Upload/Status
+                             voices.json (本地持久化)
 ```
 
-浏览器通过 WebSocket 连接 FastAPI 后端，后端作为代理将消息转为火山引擎自定义二进制协议进行转发。
-
-- 上行音频：浏览器 AudioWorklet 采集麦克风，重采样到 16 kHz / Int16 PCM，通过 WebSocket 发送到后端
-- 下行音频：服务端返回 PCM (24 kHz / Int16 LE) 音频，后端透传到浏览器，浏览器通过 Web Audio API 播放
+- 浏览器上行音频：AudioWorklet 采集麦克风，重采样到 **16 kHz / Int16 PCM**
+- 对话下行 TTS：PCM_S16LE / 24 kHz
+- 同传下行 TTS：PCM_S16LE / 16 kHz（通过 `target_audio.format=pcm`, `rate=16000`）
+- 同传协议：每个 WebSocket 帧承载一个 `TranslateRequest` / `TranslateResponse` protobuf 消息
 
 ## 快速开始
 
@@ -41,14 +37,19 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-编辑 `.env` 文件，填入在 [火山引擎控制台](https://console.volcengine.com/speech/app) 获取的凭证：
+编辑 `.env`，填入在 [火山引擎控制台](https://console.volcengine.com/speech/app) 获取的凭证。
+**实时对话 / 同传 / 声音复刻共用同一对 APP_ID / ACCESS_TOKEN。**
 
 | 环境变量 | 说明 |
 | --- | --- |
 | `VOLCENGINE_APP_ID` | 应用 App ID |
 | `VOLCENGINE_ACCESS_KEY` | Access Key (Access Token) |
 
-> 获取方式参考 [控制台使用 FAQ - Q1](https://www.volcengine.com/docs/6561/196768)
+> 开通能力参考：
+> - [RealtimeAPI](https://www.volcengine.com/docs/6561/1594356)
+> - [同声传译 2.0](https://www.volcengine.com/docs/6561/1756902)
+> - [声音复刻 API V1](https://www.volcengine.com/docs/6561/1305191)
+> - [声音复刻下单及使用指南](https://www.volcengine.com/docs/6561/1167802)
 
 ### 3. 启动服务
 
@@ -56,85 +57,114 @@ cp .env.example .env
 uvicorn server:app --host 0.0.0.0 --port 8000
 ```
 
-打开浏览器访问 `http://localhost:8000`。
+打开 `http://localhost:8000`，顶部切换「实时对话 / 同声传译 / 声音复刻」。
 
-> **注意**：麦克风功能要求安全上下文（localhost 或 HTTPS），本地开发使用 localhost 即可。
+> 远程访问需 HTTPS（浏览器才允许用麦克风），建议 Nginx + Let's Encrypt（见文末）。
 
-## 云服务器部署（HTTPS）
+## 功能说明
 
-远程访问时浏览器要求 HTTPS 才能使用麦克风，推荐使用 **Nginx 反向代理 + Let's Encrypt** 证书。
+### 实时对话
 
-### 1. 安装 Nginx 和 Certbot
+- O / O2.0 / SC / SC2.0 四个模型版本在线切换
+- 自动按模型版本显隐：`character_manifest` vs `system_role` + `bot_name` + `speaking_style`；`enable_music`（仅 O2.0）、`speech_rate` / `loudness_rate`（仅 2.0 系列）
+- SC / SC2.0 下的音色下拉会自动合并 `/api/voice/list` 中状态为 `Success`/`Active` 的自定义声纹
+- 文字输入走 `ChatTextQuery`
 
-```bash
-# Debian / Ubuntu
-sudo apt install nginx certbot python3-certbot-nginx
+### 同声传译
+
+- `s2s`：返回原文字幕 + 译文字幕 + 译文语音（PCM 16k/16bit，直接走播放队列）
+- `s2t`：仅返回字幕
+- 支持语种：zh / en / ja / id / es / pt / de / fr，中英互译需源与目标都选 `zhen`
+- 说话人音色：留空则复刻输入音频说话人的声音；也可选官方精品音色
+- 受限于 API：**会话内不能切换语言或模式**，需断开重连
+
+### 声音复刻
+
+- 支持 ICL 1.0（`seed-icl-1.0`）和 ICL 2.0（`seed-icl-2.0`），`model_type` 0/1/2/3/4/5 可选
+- 音频上传后后端调 `/api/v1/mega_tts/audio/upload` 注册，返回后把 `{speaker_id, status=Training}` 写入 `voices.json`
+- 点击「刷新状态」可轮询 `/api/v1/mega_tts/status`；状态变成 `Success`(2) 或 `Active`(4) 即可用
+- 本地 `voices.json` 持久化列表；「移除」只从本地删除（服务端未暴露删除接口）
+
+## 项目结构
+
+```
+├── server.py                # FastAPI 入口：/ws、/translate、/api/voice/*
+├── protocol.py              # RealtimeAPI 二进制协议
+├── ast_protocol.py          # AST 2.0 (同传) Protobuf 封装
+├── voice_store.py           # 自定义声纹本地持久化 (voices.json)
+├── ast_protos/              # AST 2.0 .proto 源码（构建时使用）
+├── ast_pb2/                 # protoc 生成的 pb2 Python 绑定（已 checked-in）
+├── static/
+│   ├── index.html           # Web UI：顶部三场景 tab 切换
+│   ├── style.css            # 暗色主题 + 字幕/声纹卡片
+│   ├── app.js               # VoiceApp（实时 / 同传 / 声纹上传 三合一）
+│   └── audio-processor.js   # AudioWorklet（16 kHz PCM 采集）
+├── test_modes*.py           # 实时对话各模型参数回归
+├── test_e2e.py              # 实时对话端到端
+├── test_translate.py        # 同传端到端
+├── test_clone.py            # 声音复刻端到端
+├── requirements.txt
+└── .env.example
 ```
 
-### 2. 配置 Nginx
+### 如需重新生成 pb2
 
-创建 `/etc/nginx/sites-available/doubao-voice`：
+```bash
+pip install grpcio-tools   # 或本机已有 protoc
+protoc --proto_path=ast_protos --python_out=ast_pb2 \
+  ast_protos/common/events.proto \
+  ast_protos/common/rpcmeta.proto \
+  ast_protos/products/understanding/base/au_base.proto \
+  ast_protos/products/understanding/ast/ast_service.proto
+find ast_pb2 -type d -exec touch {}/__init__.py \;
+```
+
+## FAQ：服务未开通导致的 403
+
+本 Demo 代码层已打通三条链路，但**是否能成功调用取决于账号在火山控制台上对应服务的开通状态**。常见错误与处置：
+
+| 现象 | 含义 | 处置 |
+| --- | --- | --- |
+| WS `/translate` handshake `HTTP 403` | 账号未开通「同声传译 2.0」，Resource-Id `volc.service_type.10053` 无授权 | 进入 [语音技术控制台 · 同声传译](https://console.volcengine.com/speech/service/10053) 为当前 App ID 开通并订购套餐 |
+| `POST /api/voice/upload` 返回 `parameter license not found fro resourceId volc.seedicl.voiceclone` | 账号未开通「声音复刻 API V1」 | 进入 [语音技术控制台 · 声音复刻](https://console.volcengine.com/speech/service/10007)，完成开通 + 购买套餐包（按 speaker_id 数量计费） |
+| `/ws` 可以 `StartSession` 但没有音频返回 | 实时对话套餐次数耗尽 / 音色未授权 | 去 [实时对话](https://console.volcengine.com/speech/service/10011) 查配额，或换到已授权音色 |
+| 上传复刻的合成音频时收到 `1001 audio too long` / `1002 invalid audio` | 参考音频不合规 | 3–10 秒、单声道、16 kHz/24 kHz WAV/MP3，信噪比高的真人朗读片段 |
+
+开通后**不需要换 App ID / AccessKey**，直接重跑 `python test_translate.py` 或 `python test_clone.py` 即可验证。
+
+### 验证脚本
+
+| 脚本 | 用途 |
+| --- | --- |
+| `python test_modes.py` | 实时对话四种模型版本的 `StartSession` 参数回归 |
+| `python test_translate.py` | 直连 AST v2，发送一段合成 PCM 跑 s2s zh→en |
+| `python test_clone.py` | FastAPI TestClient 拉通 list / upload / refresh / delete 全链路 |
+
+## HTTPS 部署（摘要）
 
 ```nginx
 server {
     server_name your-domain.com;
-
     location / {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
         proxy_read_timeout 3600;
         proxy_send_timeout 3600;
     }
 }
 ```
 
-### 3. 启用站点并申请证书
-
 ```bash
-sudo ln -s /etc/nginx/sites-available/doubao-voice /etc/nginx/sites-enabled/
 sudo certbot --nginx -d your-domain.com
-sudo systemctl reload nginx
-```
-
-### 4. 后台运行应用
-
-```bash
-# 使用 nohup
-nohup uvicorn server:app --host 127.0.0.1 --port 8000 &
-
-# 或使用 systemd service（推荐生产环境）
-```
-
-## 项目结构
-
-```
-├── server.py              # FastAPI 后端 — WebSocket 代理、会话管理
-├── protocol.py            # 火山引擎二进制协议编解码器
-├── static/
-│   ├── index.html         # Web UI 页面
-│   ├── style.css          # 样式表（暗色主题）
-│   ├── app.js             # 前端主逻辑（WebSocket、音频、模式切换）
-│   └── audio-processor.js # AudioWorklet 麦克风采集（重采样 + PCM 转换）
-├── requirements.txt       # Python 依赖
-├── .env.example           # 环境变量模板
-└── README.md
 ```
 
 ## 浏览器兼容性
 
-| 浏览器 | 支持 | 说明 |
-| --- | --- | --- |
-| Chrome / Edge 90+ | 推荐 | 完整支持 |
-| Firefox 90+ | 支持 | AudioWorklet 支持良好 |
-| Safari 15.4+ | 支持 | 需 HTTPS，AudioWorklet 需 15.4+ |
-
-## 技术要点
-
-- **二进制协议**：实现火山引擎自定义帧格式（4 字节 Header + Event ID + Session ID + Payload）
-- **音频采集**：AudioWorklet 捕获麦克风，nearest-neighbour 重采样至 16 kHz，Float32 → Int16 PCM (LE)
-- **音频播放**：服务端返回 PCM_S16LE / 24 kHz 音频，浏览器通过 AudioBufferSourceNode 排队播放，支持精确调度无缝衔接
-- **打断机制**：收到 ASRInfo 事件时立即清空播放队列，实现自然打断效果
+| 浏览器 | 支持 |
+| --- | --- |
+| Chrome / Edge 90+ | ✓ 推荐 |
+| Firefox 90+ | ✓ |
+| Safari 15.4+ | ✓（需 HTTPS） |

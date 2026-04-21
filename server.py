@@ -116,9 +116,16 @@ async def ws_endpoint(browser_ws: WebSocket):
         )
         for t in pending:
             t.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         for t in done:
-            if t.exception():
-                logger.error("Task exception: %s", t.exception())
+            exc = t.exception()
+            if exc is None:
+                continue
+            if isinstance(exc, (WebSocketDisconnect, websockets.exceptions.ConnectionClosed)):
+                logger.info("Task ended by peer close: %r", exc)
+            else:
+                logger.error("Task exception: %r", exc, exc_info=exc)
 
     except Exception as e:
         logger.exception("ws_endpoint error")
@@ -352,6 +359,8 @@ async def _downstream(browser_ws: WebSocket, volcengine_ws, state: dict):
                 await _relay_to_browser(parsed, browser_ws, state)
     except websockets.exceptions.ConnectionClosed:
         logger.info("Volcengine connection closed (downstream)")
+    except WebSocketDisconnect:
+        logger.info("Browser disconnected (downstream)")
     except asyncio.CancelledError:
         pass
 
